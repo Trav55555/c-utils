@@ -1250,42 +1250,52 @@ void mark_link_close_block(MarkCtx *ctx, MarkNode *parent, MarkReader *block)
 
 /* ---- parser.DefaultInlineParsers and the extensions' by trigger ---- */
 
-typedef struct InlineParserEntry {
-    MarkInlineParse parse;
-    const char *trigger;
-    unsigned long flag; /* the CU_MARK_* option that registers it; 0: core */
-} InlineParserEntry;
-
-/* In priority order: task list 0, code span 100, footnote 101, link 200,
- * auto link 300, raw HTML 400, emphasis 500, strikethrough 500 (the tie
- * does not matter: the two share no trigger), linkify 999, typographer
- * 9999. The linkify trigger ' ' stands for any white space and a line
- * head, as the driver maps them. */
-static const InlineParserEntry inline_parsers[] = {
-    {mark_task_checkbox_parse, "[", CU_MARK_TASKLIST},
-    {code_span_parse, "`", 0},
-    {mark_footnote_parse, "![", CU_MARK_FOOTNOTE},
-    {link_parse, "![]", 0},
-    {autolink_parse, "<", 0},
-    {raw_html_parse, "<", 0},
-    {emphasis_parse, "*_", 0},
-    {mark_strikethrough_parse, "~", CU_MARK_STRIKETHROUGH},
-    {mark_linkify_parse, " *_~(", CU_MARK_LINKIFY},
-    {mark_typographer_parse, "'\"-.,<>*[", CU_MARK_TYPOGRAPHER},
-};
-
+/* Dispatch by byte so each space or punctuation mark need only consider
+ * its own parsers. Keep priority order within a trigger. The longest list
+ * is '[' with all four parsers enabled (MARK_INLINE_PARSERS_MAX). */
 size_t mark_inline_parsers_for(const MarkCtx *ctx, unsigned char c, MarkInlineParse out[MARK_INLINE_PARSERS_MAX])
 {
+    unsigned long flags = ctx->flags;
     size_t n = 0;
-    size_t i;
 
-    if (c == 0) return 0;
-    for (i = 0; i < sizeof inline_parsers / sizeof inline_parsers[0]; i++) {
-        const InlineParserEntry *e = &inline_parsers[i];
-
-        if (e->flag != 0 && (ctx->flags & e->flag) == 0) continue;
-        if (strchr(e->trigger, (int)c) == NULL) continue;
-        if (n < MARK_INLINE_PARSERS_MAX) out[n++] = e->parse;
+    switch (c) {
+    case ' ':
+    case '(': /* the driver also maps whitespace and line heads to ' ' */
+        if (flags & CU_MARK_LINKIFY) out[n++] = mark_linkify_parse;
+        break;
+    case '`':
+        out[n++] = code_span_parse;
+        break;
+    case '[':
+    case '!':
+    case ']':
+        if (c == '[' && (flags & CU_MARK_TASKLIST)) out[n++] = mark_task_checkbox_parse;
+        if (c != ']' && (flags & CU_MARK_FOOTNOTE)) out[n++] = mark_footnote_parse;
+        out[n++] = link_parse;
+        if (c == '[' && (flags & CU_MARK_TYPOGRAPHER)) out[n++] = mark_typographer_parse;
+        break;
+    case '<':
+        out[n++] = autolink_parse;
+        out[n++] = raw_html_parse;
+        /* fall through */
+    case '>':
+    case '\'':
+    case '"':
+    case '-':
+    case '.':
+    case ',':
+        if (flags & CU_MARK_TYPOGRAPHER) out[n++] = mark_typographer_parse;
+        break;
+    case '*':
+    case '_':
+        out[n++] = emphasis_parse;
+        if (flags & CU_MARK_LINKIFY) out[n++] = mark_linkify_parse;
+        if (c == '*' && (flags & CU_MARK_TYPOGRAPHER)) out[n++] = mark_typographer_parse;
+        break;
+    case '~':
+        if (flags & CU_MARK_STRIKETHROUGH) out[n++] = mark_strikethrough_parse;
+        if (flags & CU_MARK_LINKIFY) out[n++] = mark_linkify_parse;
+        break;
     }
     return n;
 }
