@@ -10,14 +10,15 @@ void cu_sb_base64(CuBuilder *b, CuStr bytes)
     size_t i;
     size_t left;
     char block[256];
-    size_t n;
+    CuStr chunk;
 
     if (b == NULL || (bytes.ptr == NULL && bytes.len != 0))
         abort();
     p = (const unsigned char *)bytes.ptr;
     /* Each group adds exactly four bytes. Flush whole blocks and handle
      * the padded final group without rounding the input size up. */
-    n = 0;
+    chunk.ptr = block;
+    chunk.len = 0;
     i = 0;
     while (i < bytes.len) {
         left = bytes.len - i;
@@ -26,18 +27,16 @@ void cu_sb_base64(CuBuilder *b, CuStr bytes)
             group |= (unsigned long)p[i + 1] << 8;
         if (left > 2)
             group |= p[i + 2];
-        block[n++] = alphabet[group >> 18 & 0x3F];
-        block[n++] = alphabet[group >> 12 & 0x3F];
-        block[n++] = left > 1 ? alphabet[group >> 6 & 0x3F] : '=';
-        block[n++] = left > 2 ? alphabet[group & 0x3F] : '=';
-        if (n == sizeof block) {
-            cu_sb_str(b, cu_str_n(block, n));
-            n = 0;
-        }
+        block[chunk.len++] = alphabet[group >> 18 & 0x3F];
+        block[chunk.len++] = alphabet[group >> 12 & 0x3F];
+        block[chunk.len++] = left > 1 ? alphabet[group >> 6 & 0x3F] : '=';
+        block[chunk.len++] = left > 2 ? alphabet[group & 0x3F] : '=';
         i += left < 3 ? left : 3;
+        if (chunk.len == sizeof block || i == bytes.len) {
+            cu_sb_str(b, chunk);
+            chunk.len = 0;
+        }
     }
-    if (n != 0)
-        cu_sb_str(b, cu_str_n(block, n));
 }
 
 /* Inverse of alphabet for ASCII. Padding is handled separately. */
