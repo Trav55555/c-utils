@@ -458,6 +458,15 @@ static const unsigned long crc_nibble[16] = {
     0x4DB26158UL, 0x5005713CUL, 0xEDB88320UL, 0xF00F9344UL, 0xD6D6A3E8UL, 0xCB61B38CUL,
     0x9B64C2B0UL, 0x86D3D2D4UL, 0xA00AE278UL, 0xBDBDF21CUL};
 
+/* The high nibble contributes its four-bit remainder above. The low
+ * nibble goes through eight shifts. XOR the independent remainders to
+ * process one byte without a 256-entry table. */
+static const unsigned long crc_low[16] = {
+    0x00000000UL, 0x77073096UL, 0xEE0E612CUL, 0x990951BAUL,
+    0x076DC419UL, 0x706AF48FUL, 0xE963A535UL, 0x9E6495A3UL,
+    0x0EDB8832UL, 0x79DCB8A4UL, 0xE0D5E91EUL, 0x97D2D988UL,
+    0x09B64C2BUL, 0x7EB17CBDUL, 0xE7B82D07UL, 0x90BF1D91UL};
+
 unsigned long cu_crc32(unsigned long crc, CuStr data)
 {
     const unsigned char *p;
@@ -469,8 +478,7 @@ unsigned long cu_crc32(unsigned long crc, CuStr data)
     crc ^= 0xFFFFFFFFUL;
     for (i = 0; i < data.len; i++) {
         crc ^= p[i];
-        crc = crc >> 4 ^ crc_nibble[crc & 15];
-        crc = crc >> 4 ^ crc_nibble[crc & 15];
+        crc = (crc >> 8) ^ crc_low[crc & 15] ^ crc_nibble[(crc >> 4) & 15];
     }
     return crc ^ 0xFFFFFFFFUL;
 }

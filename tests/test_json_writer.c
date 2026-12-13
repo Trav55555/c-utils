@@ -86,6 +86,14 @@ static void test_writer(void)
     cu_json_string(&o, cu_str_n("\0", 1));
     expect_out(&o, "\"\\u0000\"");
 
+    cu_json_out_init(&o, &a);
+    cu_json_string(&o, CU_LIT("abc\xc3\xa9\xe2\x82\xac\xf0\x90\x80\x80\"xyz\0!"));
+    expect_out(&o, "\"abc\xc3\xa9\xe2\x82\xac\xf0\x90\x80\x80\\\"xyz\\u0000!\"");
+
+    cu_json_out_init(&o, &a);
+    cu_json_string(&o, CU_LIT("ok\xc3\xa9\xe2\x82"));
+    assert(!cu_json_out_finish(&o, &got) && got.len == 0);
+
     /* Invalid UTF-8 and a non-number fail the writer, which still closes
      * what it opened. */
     cu_json_out_init(&o, &a);
@@ -248,6 +256,18 @@ static void test_base64(void)
     assert(memchr(text.ptr, '+', text.len) != NULL && memchr(text.ptr, '/', text.len) != NULL);
     cu_arena_release(&a);
 
+    /* A full block, with and without a padded tail. */
+    cu_arena_init(&a);
+    for (i = 190; i <= 195; i++) {
+        cu_sb_init(&b, &a);
+        cu_sb_base64(&b, cu_str_n(all, (size_t)i));
+        assert(cu_sb_finish(&b, &text) && text.len == ((size_t)i + 2) / 3 * 4);
+        assert(cu_base64_decode(&a, text, &back) && is(back, all, (size_t)i));
+    }
+    cu_arena_release(&a);
+
+    base64_rejects("Zm9\x80");
+    base64_rejects("\xff" "AAA");
     base64_rejects("Zg=");
     base64_rejects("Zh==");
     base64_rejects("Zm9=");
