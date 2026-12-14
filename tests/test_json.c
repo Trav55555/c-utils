@@ -277,6 +277,16 @@ static void test_strings(void)
     CuJson v;
 
     cu_arena_init(&a);
+    /* A validated string still owns its bytes after the input changes. */
+    {
+        char source[] = "\"key-\xc3\xa9\"";
+
+        v = parse(&a, source);
+        source[1] = 'x';
+        assert(is(v.text, "key-\xc3\xa9", 6));
+    }
+    v = parse(&a, "\"key-\\u00e9\"");
+    assert(is(v.text, "key-\xc3\xa9", 6));
     v = parse(&a, "\"\\\"\\\\\\/\\b\\f\\n\\r\\t\"");
     assert(is(v.text, "\"\\/\b\f\n\r\t", 8));
     v = parse(&a, "\"\\u00e9\\u20AC\\ud83d\\ude00\\u0000\"");

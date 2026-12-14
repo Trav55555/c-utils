@@ -1,12 +1,18 @@
+#include <limits.h>
 #include <stdlib.h>
 #include "cu.h"
 
-/* Words are held in unsigned long, which may be wider than 32 bits, so
- * every sum and left shift is masked back to 32 bits. */
+/* Prefer exact 32-bit words for rotates and the message schedule.
+ * Keep the masks for targets with wider words. Public state is unchanged. */
+#if UINT_MAX == 0xFFFFFFFFUL
+typedef unsigned int Word;
+#else
+typedef unsigned long Word;
+#endif
 #define M32 0xFFFFFFFFUL
 #define ROTR(x, n) ((((x) >> (n)) | ((x) << (32 - (n)))) & M32)
 
-static const unsigned long k[64] = {
+static const Word k[64] = {
     0x428a2f98UL, 0x71374491UL, 0xb5c0fbcfUL, 0xe9b5dba5UL, 0x3956c25bUL, 0x59f111f1UL,
     0x923f82a4UL, 0xab1c5ed5UL, 0xd807aa98UL, 0x12835b01UL, 0x243185beUL, 0x550c7dc3UL,
     0x72be5d74UL, 0x80deb1feUL, 0x9bdc06a7UL, 0xc19bf174UL, 0xe49b69c1UL, 0xefbe4786UL,
@@ -22,12 +28,12 @@ static const unsigned long k[64] = {
 /* Hash one 64-byte block into the state. */
 static void compress(unsigned long state[8], const unsigned char *p)
 {
-    unsigned long w[64];
-    unsigned long v[8];
-    unsigned long t1;
-    unsigned long t2;
-    unsigned long s0;
-    unsigned long s1;
+    Word w[64];
+    Word v[8];
+    Word t1;
+    Word t2;
+    Word s0;
+    Word s1;
     int i;
 
     for (i = 0; i < 16; i++)
@@ -39,7 +45,7 @@ static void compress(unsigned long state[8], const unsigned char *p)
         w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & M32;
     }
     for (i = 0; i < 8; i++)
-        v[i] = state[i];
+        v[i] = (Word)state[i];
     for (i = 0; i < 64; i++) {
         s1 = ROTR(v[4], 6) ^ ROTR(v[4], 11) ^ ROTR(v[4], 25);
         t1 = (v[7] + s1 + ((v[4] & v[5]) ^ (~v[4] & M32 & v[6])) + k[i] + w[i]) & M32;

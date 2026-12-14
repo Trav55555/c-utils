@@ -202,7 +202,8 @@ static int two_way(const unsigned char *y, size_t n, const unsigned char *x, siz
     return 0;
 }
 
-/* memchr for the needle's first byte, then memcmp: fast on ordinary text.
+/* memchr verifies the first byte. Reject a different last byte before
+ * calling memcmp. The loop bound ensures the entire needle fits.
  * Two-Way takes over for the rest of the search when candidates come more
  * than once per 2 bytes, since each costs about as much as two bytes of
  * Two-Way (measured on x86_64), or when they could have cost more than 32
@@ -233,7 +234,8 @@ int cu_str_find(CuStr s, CuStr needle, size_t *at)
         if (hit == NULL)
             return 0;
         i = (size_t)(hit - s.ptr);
-        if (memcmp(s.ptr + i, needle.ptr, needle.len) == 0) {
+        if (needle.len == 1 || (s.ptr[i + needle.len - 1] == needle.ptr[needle.len - 1] &&
+                                memcmp(s.ptr + i, needle.ptr, needle.len) == 0)) {
             *at = i;
             return 1;
         }

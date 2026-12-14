@@ -315,7 +315,7 @@ static int scan_string(CuStr s, size_t *pos, char *dst, size_t *len, CuJsonError
         }
         if (c < 0x20)
             return fail_at(err, *pos, "raw control character in string");
-        n = utf8_len(u + *pos, s.len - *pos);
+        n = c < 0x80 ? 1 : utf8_len(u + *pos, s.len - *pos);
         if (n == 0)
             return fail_at(err, *pos, "invalid UTF-8");
         if (dst != NULL)
@@ -341,9 +341,14 @@ static int string(CuArena *a, CuStr s, size_t *pos, CuStr *out, CuJsonError *err
     dst = cu_arena_push_bytes(a, len);
     if (dst == NULL)
         return fail_at(err, start, "out of memory");
-    /* The same bytes again, so this pass cannot fail. */
-    if (!scan_string(s, &start, dst, &len, err))
+    /* Every escape shortens its source, including a surrogate pair.
+     * Equal lengths mean the validated bytes can be copied verbatim. */
+    if (len == *pos - start - 2) {
+        if (len != 0)
+            memcpy(dst, s.ptr + start + 1, len);
+    } else if (!scan_string(s, &start, dst, &len, err)) {
         abort();
+    }
     *out = cu_str_n(dst, len);
     return 1;
 }

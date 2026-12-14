@@ -20,6 +20,19 @@ static void check_crcs(const struct crc_vector *v, size_t n)
 
 static void test_crc32(void)
 {
+    unsigned char byte;
+    unsigned long crc;
+    unsigned int i;
+    int bit;
+
+    /* Independently exercise every entry with the bitwise recurrence. */
+    for (i = 0; i < 256; i++) {
+        byte = (unsigned char)i;
+        crc = 0xFFFFFFFFUL ^ i;
+        for (bit = 0; bit < 8; bit++)
+            crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320UL : 0UL);
+        assert(cu_crc32(0, cu_str_n((const char *)&byte, 1)) == (crc ^ 0xFFFFFFFFUL));
+    }
     check_crcs(small_crcs, sizeof small_crcs / sizeof small_crcs[0]);
 #ifndef __cerb__
     check_crcs(large_crcs, sizeof large_crcs / sizeof large_crcs[0]);

@@ -1,19 +1,25 @@
+#include <limits.h>
 #include <stdlib.h>
 #include "cu.h"
 
-/* Words are held in unsigned long, which may be wider than 32 bits, so
- * every sum and left shift is masked back to 32 bits. */
+/* Prefer exact 32-bit words for rotates and the message schedule.
+ * Keep the masks for targets with wider words. Public state is unchanged. */
+#if UINT_MAX == 0xFFFFFFFFUL
+typedef unsigned int Word;
+#else
+typedef unsigned long Word;
+#endif
 #define M32 0xFFFFFFFFUL
 #define ROTL(x, n) ((((x) << (n)) | ((x) >> (32 - (n)))) & M32)
 
 /* Hash one 64-byte block into the state. */
 static void compress(unsigned long state[5], const unsigned char *p)
 {
-    unsigned long w[80];
-    unsigned long v[5];
-    unsigned long f;
-    unsigned long k;
-    unsigned long t;
+    Word w[80];
+    Word v[5];
+    Word f;
+    Word k;
+    Word t;
     int i;
 
     for (i = 0; i < 16; i++)
@@ -22,7 +28,7 @@ static void compress(unsigned long state[5], const unsigned char *p)
     for (i = 16; i < 80; i++)
         w[i] = ROTL(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
     for (i = 0; i < 5; i++)
-        v[i] = state[i];
+        v[i] = (Word)state[i];
     for (i = 0; i < 80; i++) {
         if (i < 20) {
             f = (v[1] & v[2]) | (~v[1] & M32 & v[3]);
