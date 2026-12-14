@@ -762,22 +762,37 @@ static void quote(CuJsonOut *o, CuStr s)
             cu_sb_char(&o->b, '\\');
             cu_sb_char(&o->b, (char)c);
         } else if (c == '\n') {
-            cu_sb_str(&o->b, cu_str_cstr("\\n"));
+            cu_sb_str(&o->b, CU_LIT("\\n"));
         } else if (c == '\r') {
-            cu_sb_str(&o->b, cu_str_cstr("\\r"));
+            cu_sb_str(&o->b, CU_LIT("\\r"));
         } else if (c == '\t') {
-            cu_sb_str(&o->b, cu_str_cstr("\\t"));
+            cu_sb_str(&o->b, CU_LIT("\\t"));
         } else if (c < 0x20) {
-            cu_sb_str(&o->b, cu_str_cstr("\\u00"));
+            cu_sb_str(&o->b, CU_LIT("\\u00"));
             cu_sb_char(&o->b, hex[c >> 4]);
             cu_sb_char(&o->b, hex[c & 0xF]);
         } else {
-            len = utf8_len(u + i, s.len - i);
-            if (len == 0) {
-                o->failed = 1;
-                break;
+            /* Copy a whole unescaped run, validating multibyte sequences
+             * before they join it. Stop before the next escape. */
+            size_t end;
+            size_t width;
+
+            end = i;
+            while (end < s.len) {
+                c = u[end];
+                if (c < 0x20 || c == '"' || c == '\\')
+                    break;
+                width = c < 0x80 ? 1 : utf8_len(u + end, s.len - end);
+                if (width == 0) {
+                    o->failed = 1;
+                    break;
+                }
+                end += width;
             }
+            len = end - i;
             cu_sb_str(&o->b, cu_str_n(s.ptr + i, len));
+            if (o->failed)
+                break;
         }
     }
     cu_sb_char(&o->b, '"');
