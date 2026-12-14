@@ -228,10 +228,13 @@ def run():
     p.communicate(timeout=3)
 
     # Readiness publication failure must join the active worker, not SIGPIPE.
-    p = subprocess.Popen([EXE, '--rounds', '1000000'], stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE)
-    owned.append(p)
-    p.stdout.close()
+    # Close before spawning so even an immediately scheduled child sees EPIPE.
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, 'wb') as closed_pipe:
+        p = subprocess.Popen([EXE, '--rounds', '1000000'], stdout=closed_pipe,
+                             stderr=subprocess.PIPE)
+        owned.append(p)
     assert p.wait(timeout=3) == 1
     p.communicate(timeout=3)
 
